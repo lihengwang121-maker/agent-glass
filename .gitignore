@@ -1,0 +1,33 @@
+# Build & packaging outputs
+build/
+build-*/
+dist/
+release/
+rollback/
+backups/
+*.spec.bak
+.venv/
+venv/
+
+# QA, logs & caches
+qa/*
+!qa/.gitkeep
+*.log
+qa-preview.png
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+
+# Local runtime state / secrets
+ssh/config.json
+ssh/config.servers.json
+ssh/config.servers/
+ssh/runtime/
+ssh/state.json
+ssh/*.log
+*.tmp
+
+# Local reports & optional proprietary fonts
+代码审查报告.md
+web_assets/fonts/
