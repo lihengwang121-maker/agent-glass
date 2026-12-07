@@ -1142,6 +1142,20 @@ class ReviewFixesTests(unittest.TestCase):
         finally:
             svc.close()
 
+    def test_style_preference_persists_valid_presets_and_rejects_unknown(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            prefs_path = root / 'web-ui.json'
+            with patch('web_dashboard.PREFS', prefs_path), patch('web_dashboard.DATA', root):
+                bridge = Bridge(MagicMock())
+                for preset in ('aurora', 'bento', 'default'):
+                    bridge.action('prefs', {'style': preset})
+                    self.assertEqual(load_prefs()['style'], preset)
+                with self.assertRaises(ValueError):
+                    bridge.action('prefs', {'style': 'neon-invalid'})
+                prefs_path.write_text('{"style":"unknown"}', encoding='utf-8')
+                self.assertEqual(load_prefs()['style'], 'default')
+
 
 if __name__ == '__main__':
     unittest.main()

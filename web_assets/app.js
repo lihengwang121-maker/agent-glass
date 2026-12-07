@@ -16,7 +16,7 @@ const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className
 const set=(node,text)=>{const value=String(text??'');if(node.textContent!==value)node.textContent=value;};
 const definitions=[['tokens','Tokens 用量','T'],['quotas','额度与余额','◈'],['ssh','SSH 服务器','↗']];
 const sections={};
-let state=null,prefs={theme:'dark',glass:'acrylic',expanded:{tokens:true,quotas:true,ssh:true}},ready=false,polling=false,toastTimer;
+let state=null,prefs={theme:'dark',glass:'acrylic',style:'default',expanded:{tokens:true,quotas:true,ssh:true}},ready=false,polling=false,toastTimer;
 let windowMode='main',popoverTab='agent',popShowAll={agent:false,quotas:false,usage:false,ssh:false},popOpenRows={};
 let popFilter={usage:'',ssh:''},lockedTrendDay=null,floatShaded=false;
 let last={},disconnected=false,miniFitTimer=null,pollTimer=null,hostVisible=true;
@@ -442,6 +442,7 @@ function applyModeUI(mode,fit=false){
 function applyPrefs(){
  document.documentElement.dataset.theme=prefs.theme||'dark';
  document.documentElement.dataset.glass=prefs.glass||'acrylic';
+ document.documentElement.dataset.style=prefs.style||'default';
  const op=Number.isInteger(prefs.opacity)?prefs.opacity:100;
  document.documentElement.style.setProperty('--glass-t',(Math.max(0,Math.min(100,op))/100).toFixed(3));
  for(const [key,s]of Object.entries(sections)){
@@ -2397,9 +2398,48 @@ function makeToggleRow(title,subtitle,checked,onChange,disabled=false){
 }
 
 async function showSettings(){
- const box=el('div'),row=el('div','setting-row'),segment=el('div','segment');
+ const box=el('div');
+
+ const styleRow=el('div','setting-row'),styleLabel=el('span','','界面风格'),styleSegment=el('div','segment');
+ styleLabel.append(el('small','','经典毛玻璃 · 玻璃拟态（深夜彩斑磨砂）· 便当格（无描边高对比圆角格）'));
+ const currentStyle=prefs.style||'default';
+ let syncStyleGlide=null,syncThemeGlide=null,syncGlassGlide=null;
+ const row=el('div','setting-row'),segment=el('div','segment');
+ const glassRow=el('div','setting-row'),glassLabel=el('span','','玻璃质感'),glassSegment=el('div','segment');
+
+ for(const [st,label]of [['default','经典'],['aurora','玻璃拟态'],['bento','便当格']]){
+  const button=el('button',currentStyle===st?'selected':'',label);button.type='button';button.dataset.styleBtn=st;
+  button.onclick=async()=>{
+   const prevStyle=prefs.style||'default',prevTheme=prefs.theme||'dark',prevGlass=prefs.glass||'acrylic';
+   const patch={style:st};
+   if(st==='aurora'){
+    patch.theme='dark';
+    if(prevGlass==='solid')patch.glass='acrylic';
+   }else if(st==='bento'){
+    patch.theme='light';
+    patch.glass='solid';
+   }
+   Object.assign(prefs,patch);
+   applyPrefs();
+   for(const b of styleSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.styleBtn===prefs.style);
+   for(const b of segment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.themeBtn===prefs.theme);
+   for(const b of glassSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.glassBtn===prefs.glass);
+   syncStyleGlide?.();syncThemeGlide?.();syncGlassGlide?.();
+   const saved=await savePrefs(patch);
+   if(saved===null){
+    prefs.style=prevStyle;prefs.theme=prevTheme;prefs.glass=prevGlass;
+    applyPrefs();
+    for(const b of styleSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.styleBtn===prevStyle);
+    for(const b of segment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.themeBtn===prevTheme);
+    for(const b of glassSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.glassBtn===prevGlass);
+    syncStyleGlide?.();syncThemeGlide?.();syncGlassGlide?.();
+   }
+  };
+  styleSegment.append(button);
+ }
+ styleRow.append(styleLabel,styleSegment);box.append(styleRow);
+
  row.append(el('span','','外观'));
- let syncThemeGlide=null;
  for(const [theme,label]of [['light','浅色'],['dark','深色']]){
   const button=el('button',prefs.theme===theme?'selected':'',label);button.type='button';button.dataset.themeBtn=theme;
   button.onclick=async()=>{
@@ -2418,10 +2458,8 @@ async function showSettings(){
  }
  row.append(segment);box.append(row);
 
- const glassRow=el('div','setting-row'),glassLabel=el('span','','玻璃质感'),glassSegment=el('div','segment');
  glassLabel.append(el('small','','液态玻璃带边缘折射与光泽 · 毛玻璃实时虚化 · 云母柔和采样壁纸'));
  const currentGlass=prefs.glass||'acrylic';
- let syncGlassGlide=null;
  for(const [mode,label]of [['liquid','液态玻璃'],['acrylic','毛玻璃'],['mica','云母'],['solid','实色']]){
   const button=el('button',currentGlass===mode?'selected':'',label);button.type='button';button.dataset.glassBtn=mode;
   button.onclick=async()=>{
@@ -2513,6 +2551,7 @@ async function showSettings(){
 
  box.append(el('p','note','快捷键：1~5 折展卡片 · F 切换悬浮窗 · R 刷新'));
  modal('设置',box,'settings');
+ syncStyleGlide=attachSegmentGlide(styleSegment);
  syncThemeGlide=attachSegmentGlide(segment);
  syncGlassGlide=attachSegmentGlide(glassSegment);
 }
@@ -2927,6 +2966,9 @@ window.workbench={get ready(){return ready;},setMode(mode){applyModeUI(mode,true
  prefs.compact=true;applyPrefs();const compact=Object.values(sections).every(s=>s.fold.inert&&s.summary.textContent);
  prefs.theme='light';applyPrefs();const light=getComputedStyle(document.body).backgroundColor;
  prefs.theme='dark';applyPrefs();const dark=getComputedStyle(document.body).backgroundColor;
+ prefs.style='aurora';prefs.theme='dark';applyPrefs();const auroraBg=getComputedStyle(document.body).backgroundColor;const auroraOverflow=document.documentElement.scrollWidth>innerWidth;
+ prefs.style='bento';prefs.theme='light';applyPrefs();const bentoBg=getComputedStyle(document.body).backgroundColor;const bentoOverflow=document.documentElement.scrollWidth>innerWidth;
+ prefs.style=saved.style||'default';prefs.theme=saved.theme||'dark';applyPrefs();
  showHistory();const historyRows=$('#modal-body').querySelectorAll('tr').length;$('#modal').close();
  const marker='<img src=x onerror=alert(1)>';
  const sampleText=el('span','',marker);const escaped=sampleText.textContent===marker&&!sampleText.querySelector('img');
@@ -2946,7 +2988,7 @@ window.workbench={get ready(){return ready;},setMode(mode){applyModeUI(mode,true
  prefs=saved;applyPrefs();last.ssh=null;renderSSH(state.ssh);
  return {ready,mode:windowMode,section_count:Object.keys(sections).length,fold_roundtrip:folds.every(Boolean),compact_summaries:Boolean(compact),
   mode_roundtrip:popTabs===4&&popRows>0&&floatPressed&&floatShowsSections,
-  theme_distinct:light!==dark,text_escaped:escaped,trend_checks:trendChecks,server_filter:filter,history_rows:historyRows,
+  theme_distinct:light!==dark,style_distinct:auroraBg!==bentoBg&&!auroraOverflow&&!bentoOverflow,text_escaped:escaped,trend_checks:trendChecks,server_filter:filter,history_rows:historyRows,
   server_count:state?.ssh.length||0,tokens_loaded:state?.tokens.total!=null,
   font:Boolean(getComputedStyle(document.body).fontFamily),horizontal_overflow:document.documentElement.scrollWidth>innerWidth,
   liquid_filters:document.querySelectorAll('#lg-defs filter').length,theme:prefs.theme,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},errors:Object.keys(state?.errors||{})};

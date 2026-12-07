@@ -65,18 +65,19 @@ def set_autostart(enabled):
 
 
 def load_prefs():
-    defaults={'theme':'dark','glass':'acrylic','expanded':{'codex':True}}
+    defaults={'theme':'dark','glass':'acrylic','style':'default','expanded':{'codex':True}}
     try:
         raw=json.loads(PREFS.read_text(encoding='utf-8'))
         if isinstance(raw,dict):
             clean={k:v for k,v in raw.items() if k in
-                {'theme','glass','expanded','server','serverExpanded','compact','beforeCompact','opacity','geometry',
+                {'theme','glass','style','expanded','server','serverExpanded','compact','beforeCompact','opacity','geometry',
                  'detailHeight','compactHeight','tokenView','windowMode','popoverTab','popoverExpanded',
                  'mainGeometry','floatGeometry','mainLayoutInit','floatStripReady','startMinimized','notifications'}}
             # A hand-edited or truncated file must not reach the page as a
             # wrong type: the front end writes booleans into these maps.
             if clean.get('theme') not in ('dark','light'):clean.pop('theme',None)
             if clean.get('glass') not in ('liquid','acrylic','mica','solid'):clean.pop('glass',None)
+            if clean.get('style') not in ('default','aurora','bento'):clean.pop('style',None)
             if clean.get('tokenView')=='day':clean['tokenView']='agent'
             if clean.get('tokenView') not in ('agent','model'):clean.pop('tokenView',None)
             if clean.get('windowMode') not in ('main','float'):clean.pop('windowMode',None)
@@ -310,12 +311,13 @@ class Bridge:
                     self._prefs['opacity']=value;self._save()
             return True
         if command=='prefs':
-            allowed={'theme','glass','expanded','server','serverExpanded','compact','beforeCompact','opacity',
+            allowed={'theme','glass','style','expanded','server','serverExpanded','compact','beforeCompact','opacity',
                      'detailHeight','compactHeight','tokenView','windowMode','popoverTab','popoverExpanded',
                      'mainLayoutInit','startMinimized','notifications'}
             updates={k:v for k,v in args.items() if k in allowed}
             if 'theme' in updates and updates['theme'] not in ('dark','light'):raise ValueError('未知主题')
             if 'glass' in updates and updates['glass'] not in ('liquid','acrylic','mica','solid'):raise ValueError('未知玻璃质感')
+            if 'style' in updates and updates['style'] not in ('default','aurora','bento'):raise ValueError('未知界面风格')
             if 'tokenView' in updates and updates['tokenView'] not in ('agent','model'):raise ValueError('未知 Tokens 视图')
             if 'windowMode' in updates and updates['windowMode'] not in ('main','float'):raise ValueError('无效窗口模式')
             if 'popoverTab' in updates and updates['popoverTab'] not in ('agent','quotas','usage','ssh'):raise ValueError('未知页签')
@@ -415,9 +417,15 @@ def main():
     else:
         width,height=window_size(prefs.get('mainGeometry'),default=(860,620))
     title='汪汪工作台 · 拖动测试' if preview and '--move-preview' in sys.argv else '汪汪工作台'
+    bg_color = (
+        '#0b1026' if prefs.get('style')=='aurora'
+        else '#f4f4f5' if (prefs.get('style')=='bento' and prefs.get('theme')=='light')
+        else '#1b1c20' if prefs.get('theme')!='light'
+        else '#f2f2f5'
+    )
     window=webview.create_window(title,str(ROOT/'web_assets/index.html'),js_api=bridge,
         width=width,height=height,min_size=(350,260),frameless=True,easy_drag=False,
-        resizable=True,shadow=True,on_top=(bridge._mode!='main'),background_color='#1b1c20' if prefs.get('theme')!='light' else '#f2f2f5',
+        resizable=True,shadow=True,on_top=(bridge._mode!='main'),background_color=bg_color,
         text_select=True)
     bridge._window=window
     webview.settings['DRAG_REGION_SELECTOR']='.native-drag-disabled'

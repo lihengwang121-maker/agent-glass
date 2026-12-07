@@ -3309,3 +3309,410 @@ button.hm-cell:not(:disabled):active { transform: scale(1.06); }
     opacity: .28;
   }
 }
+
+/* ============================================================================
+ * Style Preset 1: 玻璃拟态 (Glassmorphism / data-style="aurora")
+ * Deep midnight canvas (#0B1026) + floating purple (#7C5CFF) & cyan (#22D3EE)
+ * glowing orbs + rgba(255,255,255,.11) blur(20px) cards with 1px white 25% rim
+ * ============================================================================ */
+.aurora-orbs {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#frame {
+  position: relative;
+  z-index: 1;
+}
+:root[data-style=aurora] {
+  color-scheme: dark;
+  --bg: rgb(11 16 38 / calc(24% + var(--glass-t) * 76%));
+  --ambient:
+    radial-gradient(62% 46% at 82% 8%, rgba(124, 92, 255, .36), transparent 68%),
+    radial-gradient(56% 48% at 14% 78%, rgba(34, 211, 238, .22), transparent 66%);
+  --card: rgba(255, 255, 255, .105);
+  --raised: rgba(255, 255, 255, .14);
+  --hover: rgba(255, 255, 255, .14);
+  --segment-bg: rgba(11, 16, 38, .48);
+  --fg: #ffffff;
+  --secondary: rgba(255, 255, 255, .76);
+  --muted: rgba(255, 255, 255, .62);
+  --line: rgba(255, 255, 255, .20);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .28);
+  --frame-edge: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .12);
+  --accent: #8b73ff;
+  --accent-soft: rgba(124, 92, 255, .24);
+  --green: #34d399;
+  --green-soft: rgba(52, 211, 153, .20);
+  --red: #fb7185;
+  --red-soft: rgba(251, 113, 133, .20);
+  --amber: #fbbf24;
+  --track: rgba(255, 255, 255, .16);
+  --pop: rgba(16, 22, 50, .86);
+  --sticky-bg: #121836;
+  --shadow: 0 18px 46px rgba(3, 6, 20, .52), 0 0 0 1px rgba(255, 255, 255, .22);
+  --donut-0: #7c5cff;
+  --donut-1: #22d3ee;
+  --donut-2: #38bdf8;
+  --donut-3: #a78bfa;
+  --donut-4: #34d399;
+  --donut-5: #f472b6;
+  --donut-6: rgba(255, 255, 255, .45);
+  --hm-zero: rgba(255, 255, 255, .10);
+  --qg-ok-0: #22d3ee;
+  --qg-ok-1: #34d399;
+  --qg-warning-0: #f59e0b;
+  --qg-warning-1: #fde047;
+  --qg-danger-0: #f43f5e;
+  --qg-danger-1: #fda4af;
+}
+:root[data-style=aurora][data-glass=solid] {
+  --bg: #0b1026;
+  --card: rgba(255, 255, 255, .11);
+  --raised: rgba(255, 255, 255, .15);
+  --hover: rgba(255, 255, 255, .15);
+  --pop: #141b3c;
+  --sticky-bg: #141b3c;
+}
+:root[data-style=aurora] .aurora-orbs {
+  display: block;
+}
+@keyframes auroraDrift1 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-24px, 18px, 0) scale(1.06); }
+}
+@keyframes auroraDrift2 {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(22px, -20px, 0) scale(1.07); }
+}
+:root[data-style=aurora] .aurora-orbs .orb {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+:root[data-style=aurora] .aurora-orbs .orb-1 {
+  width: 340px;
+  height: 340px;
+  top: -80px;
+  right: -60px;
+  background: radial-gradient(circle, rgba(124, 92, 255, .64) 0%, rgba(124, 92, 255, .22) 45%, transparent 72%);
+  animation: auroraDrift1 22s ease-in-out infinite;
+}
+:root[data-style=aurora] .aurora-orbs .orb-2 {
+  width: 360px;
+  height: 360px;
+  top: 34%;
+  right: -70px;
+  background: radial-gradient(circle, rgba(34, 211, 238, .50) 0%, rgba(34, 211, 238, .16) 46%, transparent 72%);
+  animation: auroraDrift2 26s ease-in-out infinite;
+}
+:root[data-style=aurora] .aurora-orbs .orb-3 {
+  width: 320px;
+  height: 320px;
+  bottom: -90px;
+  left: -70px;
+  background: radial-gradient(circle, rgba(124, 92, 255, .52) 0%, rgba(34, 211, 238, .18) 48%, transparent 74%);
+  animation: auroraDrift1 28s ease-in-out infinite reverse;
+}
+:root[data-style=aurora][data-visible="false"] .aurora-orbs .orb {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style=aurora] .aurora-orbs .orb {
+    animation: none;
+  }
+}
+
+:root[data-style=aurora] .brand-mark {
+  background: linear-gradient(135deg, #7c5cff, #22d3ee);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(124, 92, 255, .42), inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+:root[data-style=aurora] .overview {
+  gap: 10px;
+  padding: 2px 0 12px;
+}
+:root[data-style=aurora] .overview > .kpi-btn {
+  background: rgba(255, 255, 255, .105);
+  backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, .24) !important;
+  border-radius: 16px !important;
+  padding: 10px 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 8px 24px rgba(4, 7, 22, .26);
+}
+:root[data-style=aurora] .overview > .kpi-btn:hover {
+  background: rgba(255, 255, 255, .155);
+  border-color: rgba(255, 255, 255, .34) !important;
+}
+:root[data-style=aurora] .group,
+:root[data-style=aurora][data-mode=main] #sections .section,
+:root[data-style=aurora] .pop-card {
+  background: rgba(255, 255, 255, .105);
+  backdrop-filter: blur(20px) saturate(165%);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, .25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 12px 32px rgba(4, 7, 22, .32);
+}
+:root[data-style=aurora][data-glass=liquid][data-mode=main] #sections .section::before,
+:root[data-style=aurora][data-glass=liquid] #sections.group::before,
+:root[data-style=aurora][data-glass=liquid] .pop-card::before {
+  display: none;
+}
+@media (min-width: 680px) {
+  :root[data-style=aurora][data-mode=main] #sections.group {
+    background: transparent;
+    backdrop-filter: none;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    gap: 13px;
+  }
+  :root[data-style=aurora][data-mode=main] .bento-col {
+    gap: 13px;
+  }
+}
+:root[data-style=aurora] .quota-block {
+  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 15px;
+}
+:root[data-style=aurora] .pill.primary-pill,
+:root[data-style=aurora] .float-pill[aria-pressed=true],
+:root[data-style=aurora] .switch.on {
+  background: linear-gradient(135deg, #7c5cff, #22d3ee);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, .30);
+  box-shadow: 0 4px 16px rgba(124, 92, 255, .36);
+}
+:root[data-style=aurora] .segment,
+:root[data-style=aurora] .pop-tabs {
+  background: rgba(11, 16, 38, .44);
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 12px;
+}
+:root[data-style=aurora] .seg-glide,
+:root[data-style=aurora] .tab-glide {
+  background: linear-gradient(135deg, rgba(124, 92, 255, .58), rgba(34, 211, 238, .42));
+  border: 1px solid rgba(255, 255, 255, .28);
+}
+:root[data-style=aurora] dialog,
+:root[data-style=aurora] .popup {
+  background: rgba(16, 22, 50, .82);
+  backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 20px;
+}
+:root[data-style=aurora] .toast-item {
+  background: rgba(18, 24, 54, .88);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, .24);
+  border-radius: 14px;
+}
+
+/* ============================================================================
+ * Style Preset 2: 便当格 (Bento Grid / data-style="bento")
+ * Soft gray canvas (#F4F4F5) + pure white borderless tiles (#FFFFFF) with 22px
+ * radius, ultra-light shadow, deep ink (#111827), and sparing accent blue (#2563EB)
+ * ============================================================================ */
+:root[data-style=bento] {
+  color-scheme: light;
+  --bg: rgb(244 244 245 / calc(28% + var(--glass-t) * 72%));
+  --ambient: none;
+  --card: #ffffff;
+  --raised: #f4f4f5;
+  --hover: #f4f4f5;
+  --segment-bg: #f4f4f5;
+  --fg: #111827;
+  --secondary: #374151;
+  --muted: #6b7280;
+  --line: rgba(17, 24, 39, .065);
+  --glass-edge: none;
+  --frame-edge: inset 0 0 0 1px rgba(17, 24, 39, .06);
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, .10);
+  --green: #15803d;
+  --green-soft: rgba(21, 128, 61, .10);
+  --red: #dc2626;
+  --red-soft: rgba(220, 38, 38, .10);
+  --amber: #b45309;
+  --track: #e5e7eb;
+  --pop: #ffffff;
+  --sticky-bg: #ffffff;
+  --shadow: 0 14px 36px rgba(17, 24, 39, .09), 0 2px 6px rgba(17, 24, 39, .04);
+  --donut-0: #2563eb;
+  --donut-1: #111827;
+  --donut-2: #0ea5e9;
+  --donut-3: #10b981;
+  --donut-4: #f59e0b;
+  --donut-5: #6366f1;
+  --donut-6: #9ca3af;
+  --hm-zero: #eceef1;
+  --qg-ok-0: #2563eb;
+  --qg-ok-1: #60a5fa;
+  --qg-warning-0: #d97706;
+  --qg-warning-1: #f59e0b;
+  --qg-danger-0: #dc2626;
+  --qg-danger-1: #f87171;
+}
+:root[data-style=bento][data-glass=solid] {
+  --bg: #f4f4f5;
+}
+:root[data-style=bento][data-theme=dark] {
+  color-scheme: dark;
+  --bg: rgb(15 17 23 / calc(28% + var(--glass-t) * 72%));
+  --card: #1b1e27;
+  --raised: #242834;
+  --hover: #242834;
+  --segment-bg: #13161e;
+  --fg: #f9fafb;
+  --secondary: #d1d5db;
+  --muted: #9ca3af;
+  --line: rgba(255, 255, 255, .06);
+  --frame-edge: inset 0 0 0 1px rgba(255, 255, 255, .07);
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, .18);
+  --track: #2b303e;
+  --pop: #1f232e;
+  --sticky-bg: #1b1e27;
+  --hm-zero: rgba(255, 255, 255, .07);
+}
+:root[data-style=bento][data-theme=dark][data-glass=solid] {
+  --bg: #0f1117;
+}
+
+:root[data-style=bento] .brand-mark {
+  background: #111827;
+  color: #ffffff;
+  border-radius: 10px;
+  box-shadow: none;
+}
+:root[data-style=bento][data-theme=dark] .brand-mark {
+  background: #2563eb;
+}
+:root[data-style=bento] .brand h1 {
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+:root[data-style=bento] .overview {
+  gap: 12px;
+  padding: 2px 0 14px;
+}
+:root[data-style=bento] .overview > .kpi-btn {
+  background: var(--card);
+  border: 0 !important;
+  border-radius: 20px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 2px 10px rgba(17, 24, 39, .045), 0 1px 2px rgba(17, 24, 39, .03);
+  transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), background 150ms ease;
+}
+:root[data-style=bento] .overview > .kpi-btn:hover {
+  transform: translateY(-1px);
+  background: var(--card);
+  box-shadow: 0 8px 22px rgba(17, 24, 39, .075);
+}
+:root[data-style=bento] .overview strong {
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+/* Signature Bento Hero Tile 1: Accent Blue #2563EB */
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="tokens"] {
+  background: linear-gradient(155deg, #2563eb 0%, #1d4ed8 100%);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, .24);
+}
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="tokens"]:hover {
+  background: linear-gradient(155deg, #2b6bf2 0%, #1e40af 100%);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, .32);
+}
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="tokens"] span {
+  color: rgba(255, 255, 255, .82);
+}
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="tokens"] strong {
+  color: #ffffff !important;
+}
+/* Signature Bento Contrast Tile 4: Deep Ink #111827 */
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="ssh"] {
+  background: #111827;
+  box-shadow: 0 8px 20px rgba(17, 24, 39, .14);
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --red: #fb7185;
+  --muted: rgba(255, 255, 255, .65);
+}
+:root[data-style=bento][data-theme=dark] .overview > .kpi-btn[data-kpi="ssh"] {
+  background: #090b10;
+}
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="ssh"] span {
+  color: rgba(255, 255, 255, .68);
+}
+:root[data-style=bento] .overview > .kpi-btn[data-kpi="ssh"] strong {
+  color: #ffffff;
+}
+
+:root[data-style=bento] .group,
+:root[data-style=bento][data-mode=main] #sections .section,
+:root[data-style=bento] .pop-card {
+  background: var(--card);
+  border: 0;
+  border-radius: 22px;
+  box-shadow: 0 2px 10px rgba(17, 24, 39, .045), 0 1px 2px rgba(17, 24, 39, .03);
+}
+:root[data-style=bento][data-theme=dark] .group,
+:root[data-style=bento][data-theme=dark][data-mode=main] #sections .section,
+:root[data-style=bento][data-theme=dark] .pop-card {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .28);
+}
+:root[data-style=bento][data-glass=liquid][data-mode=main] #sections .section::before,
+:root[data-style=bento][data-glass=liquid] #sections.group::before,
+:root[data-style=bento][data-glass=liquid] .pop-card::before {
+  display: none;
+}
+@media (min-width: 680px) {
+  :root[data-style=bento][data-mode=main] #sections.group {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    gap: 14px;
+  }
+  :root[data-style=bento][data-mode=main] .bento-col {
+    gap: 14px;
+  }
+}
+:root[data-style=bento] .section-head {
+  padding: 10px 15px;
+}
+:root[data-style=bento] .section-head .symbol {
+  border-radius: 10px;
+}
+:root[data-style=bento] .quota-block {
+  background: var(--raised);
+  border: 0;
+  border-radius: 16px;
+}
+:root[data-style=bento] .trend-kpis {
+  background: var(--raised);
+  border: 0;
+  border-radius: 14px;
+}
+:root[data-style=bento] .pill.primary-pill,
+:root[data-style=bento] .float-pill[aria-pressed=true],
+:root[data-style=bento] .switch.on {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, .24);
+}
+:root[data-style=bento] dialog,
+:root[data-style=bento] .popup {
+  background: var(--pop);
+  border: 0;
+  border-radius: 22px;
+  box-shadow: 0 20px 50px rgba(17, 24, 39, .14), 0 2px 8px rgba(17, 24, 39, .05);
+}
+:root[data-style=bento] .toast-item {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(17, 24, 39, .12);
+}
