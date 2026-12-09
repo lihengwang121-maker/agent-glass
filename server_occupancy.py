@@ -245,7 +245,9 @@ def _workload_summary(item: dict[str, Any], owner: str, source: str = "") -> str
         if hint:
             parts.append(hint)
     elif owner == "other":
-        parts.append(source or "未知")
+        parts.append(source or "归属未知")
+    elif owner == "unknown_busy":
+        parts.append("归属未知")
     return " · ".join(parts)
 
 
@@ -258,6 +260,15 @@ def classify_occupancy(
     """Classify server compute occupancy, naming other users when identifiable or `未知`."""
     if not metrics or not metrics.get("ok"):
         return {"status": "unknown", "label": "", "short": "", "summary": "", "detail": ""}
+
+    if metrics.get("workloads_ok") is False:
+        return {
+            "status": "unknown",
+            "label": "占用未知",
+            "short": "占用未知",
+            "summary": "占用未知（进程列表读取失败，已保留 CPU 与内存）",
+            "detail": "远端进程列表读取失败，无法判断是否空闲",
+        }
 
     raw_workloads = metrics.get("workloads")
     if isinstance(raw_workloads, dict):

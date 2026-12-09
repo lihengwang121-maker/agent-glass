@@ -582,7 +582,7 @@ $os0=Get-CimInstance Win32_OperatingSystem
 $cores=[int](Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
 $pc=[int]((@(Get-CimInstance Win32_Processor)|Measure-Object -Property NumberOfCores -Sum).Sum)
 if($pc -le 0){$pc=$null}
-$tMb=[int]($os0.TotalVisibleMemorySize/1024);$boot=$os0.LastBootUpTime;$lw=@()
+$tMb=[int]($os0.TotalVisibleMemorySize/1024);$boot=$os0.LastBootUpTime;$lw=@();$wOk=$false
 $sRe='^(fdtd|mode-|varfdtd|device-|charge-|heat-|dgtd-|feem-|comsol|cslaunch|ansys|hfss|hf3d|g3dmesher|comengine|maxwell|matlab|cst|python|mpiexec|hydra_pmi|julia|octave|lmp|vasp|gromacs)'
 $nRe='^(system|registry|memory compression|msmpeng|explorer|search|dwm|csrss|svchost|msedge|chrome|firefox|sunlogin|awesun|todesk|gameviewer|powershell|pwsh|conhost|sshd|ds bot|startmenu|phoneexperience|mspcmanager|taskmgr|ansyslmd|ansyscl|ansysli|lmgrd|hasplms)'
 for($i=0;$i -lt __MAX__;$i++){
@@ -599,9 +599,9 @@ $ps=@(Get-CimInstance Win32_Process);$bp=@{};foreach($x in $ps){$bp[[int]$x.Proc
 $tt=@{};foreach($g in (Get-Process|Where-Object{$_.MainWindowTitle})){$tt[[int]$g.Id]="$($g.MainWindowTitle)"}
 $wm=@{}
 foreach($x in $ps){$id0=[int]$x.ProcessId;if($id0 -eq $PID){continue};$nm="$($x.Name)";if(!$nm){continue};$st=($nm -replace '\.exe$','').ToLower();if($st -match $nRe){continue};$mb=[math]::Round([double]$x.WorkingSetSize/1MB,1);if(!($st -match $sRe -or $mb -ge 512)){continue};$cs0=if($x.CommandLine){[string]$x.CommandLine}else{''};$pc0='';$pp=[int]$x.ParentProcessId;if($pp -and $bp[$pp] -and $bp[$pp].CommandLine){$pc0=[string]$bp[$pp].CommandLine};$ts=if($tt[$id0]){$tt[$id0]}else{''};$gk="$($nm.ToLower())|$(if($cs0.Length -gt 120){$cs0.Substring(0,120)}else{$cs0})";if(!$wm[$gk]){$wm[$gk]=@{name=$nm;count=1;mem_mb=$mb;cmd=if($cs0.Length -gt 240){$cs0.Substring(0,240)}else{$cs0};parent_cmd=if($pc0.Length -gt 240){$pc0.Substring(0,240)}else{$pc0};title=if($ts.Length -gt 120){$ts.Substring(0,120)}else{$ts}}}else{$e=$wm[$gk];$e.count+=1;$e.mem_mb=[math]::Round($e.mem_mb+$mb,1);if(!$e.title -and $ts){$e.title=if($ts.Length -gt 120){$ts.Substring(0,120)}else{$ts}}}}
-$lw=@($wm.Values|Sort-Object mem_mb -Descending|Select-Object -First 8)
-}catch{$lw=@()}}
-@{ok=$true;host="$($os0.CSName)";cpu_percent=$u;cpu_utility=$u;cpu_time=$tm;cpu_source=$src;cores=$cores;physical_cores=$pc;logical_processors=$cores;mem_total_mb=$tMb;mem_used_mb=$uMb;mem_available_mb=$aMb;mem_committed_mb=$cMb;mem_percent=$mPct;uptime_hours=$up;workloads=@($lw)}|ConvertTo-Json -Compress -Depth 4;[Console]::Out.Flush()
+$lw=@($wm.Values|Sort-Object mem_mb -Descending|Select-Object -First 8);$wOk=$true
+}catch{$lw=@();$wOk=$false}}
+@{ok=$true;host="$($os0.CSName)";cpu_percent=$u;cpu_utility=$u;cpu_time=$tm;cpu_source=$src;cores=$cores;physical_cores=$pc;logical_processors=$cores;mem_total_mb=$tMb;mem_used_mb=$uMb;mem_available_mb=$aMb;mem_committed_mb=$cMb;mem_percent=$mPct;uptime_hours=$up;workloads=@($lw);workloads_ok=$wOk}|ConvertTo-Json -Compress -Depth 4;[Console]::Out.Flush()
 if(__SLEEP__ -gt 0 -and $i -lt (__MAX__-1)){Start-Sleep -Seconds __SLEEP__}
 }
 """

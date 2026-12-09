@@ -65,12 +65,12 @@ def set_autostart(enabled):
 
 
 def load_prefs():
-    defaults={'theme':'dark','glass':'acrylic','style':'default','expanded':{'codex':True}}
+    defaults={'theme':'dark','glass':'acrylic','style':'default','shadePins':['lowest','ssh'],'expanded':{'codex':True}}
     try:
         raw=json.loads(PREFS.read_text(encoding='utf-8'))
         if isinstance(raw,dict):
             clean={k:v for k,v in raw.items() if k in
-                {'theme','glass','style','expanded','server','serverExpanded','compact','beforeCompact','opacity','geometry',
+                {'theme','glass','style','shadePins','expanded','server','serverExpanded','compact','beforeCompact','opacity','geometry',
                  'detailHeight','compactHeight','tokenView','windowMode','popoverTab','popoverExpanded',
                  'mainGeometry','floatGeometry','mainLayoutInit','floatStripReady','startMinimized','notifications'}}
             # A hand-edited or truncated file must not reach the page as a
@@ -78,6 +78,11 @@ def load_prefs():
             if clean.get('theme') not in ('dark','light'):clean.pop('theme',None)
             if clean.get('glass') not in ('liquid','acrylic','mica','solid'):clean.pop('glass',None)
             if clean.get('style') not in ('default','aurora','bento'):clean.pop('style',None)
+            if 'shadePins' in clean:
+                pins=clean['shadePins']
+                valid_pins=('tokens','lowest','deepseek','ssh')
+                if not isinstance(pins,list) or len(pins)!=2 or len(set(pins))!=2 or any(p not in valid_pins for p in pins):
+                    clean.pop('shadePins',None)
             if clean.get('tokenView')=='day':clean['tokenView']='agent'
             if clean.get('tokenView') not in ('agent','model'):clean.pop('tokenView',None)
             if clean.get('windowMode') not in ('main','float'):clean.pop('windowMode',None)
@@ -311,13 +316,18 @@ class Bridge:
                     self._prefs['opacity']=value;self._save()
             return True
         if command=='prefs':
-            allowed={'theme','glass','style','expanded','server','serverExpanded','compact','beforeCompact','opacity',
+            allowed={'theme','glass','style','shadePins','expanded','server','serverExpanded','compact','beforeCompact','opacity',
                      'detailHeight','compactHeight','tokenView','windowMode','popoverTab','popoverExpanded',
                      'mainLayoutInit','startMinimized','notifications'}
             updates={k:v for k,v in args.items() if k in allowed}
             if 'theme' in updates and updates['theme'] not in ('dark','light'):raise ValueError('未知主题')
             if 'glass' in updates and updates['glass'] not in ('liquid','acrylic','mica','solid'):raise ValueError('未知玻璃质感')
             if 'style' in updates and updates['style'] not in ('default','aurora','bento'):raise ValueError('未知界面风格')
+            if 'shadePins' in updates:
+                pins=updates['shadePins']
+                valid_pins=('tokens','lowest','deepseek','ssh')
+                if not isinstance(pins,list) or len(pins)!=2 or len(set(pins))!=2 or any(p not in valid_pins for p in pins):
+                    raise ValueError('悬浮条固定指标需选择 2 项')
             if 'tokenView' in updates and updates['tokenView'] not in ('agent','model'):raise ValueError('未知 Tokens 视图')
             if 'windowMode' in updates and updates['windowMode'] not in ('main','float'):raise ValueError('无效窗口模式')
             if 'popoverTab' in updates and updates['popoverTab'] not in ('agent','quotas','usage','ssh'):raise ValueError('未知页签')

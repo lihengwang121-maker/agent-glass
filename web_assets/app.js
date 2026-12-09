@@ -16,9 +16,9 @@ const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className
 const set=(node,text)=>{const value=String(text??'');if(node.textContent!==value)node.textContent=value;};
 const definitions=[['tokens','Tokens 用量','T'],['quotas','额度与余额','◈'],['ssh','SSH 服务器','↗']];
 const sections={};
-let state=null,prefs={theme:'dark',glass:'acrylic',style:'default',expanded:{tokens:true,quotas:true,ssh:true}},ready=false,polling=false,toastTimer;
+let state=null,prefs={theme:'dark',glass:'acrylic',style:'default',shadePins:['lowest','ssh'],expanded:{tokens:true,quotas:true,ssh:true}},ready=false,polling=false,toastTimer;
 let windowMode='main',popoverTab='agent',popShowAll={agent:false,quotas:false,usage:false,ssh:false},popOpenRows={};
-let popFilter={usage:'',ssh:''},lockedTrendDay=null,floatShaded=false;
+let popFilter={usage:'',ssh:''},lockedTrendDay=null,selectedHmDay=null,floatShaded=false,lowestQuotaProvider=null;
 let last={},disconnected=false,miniFitTimer=null,pollTimer=null,hostVisible=true;
 let modalKind=null,draggingOpacity=false,sshPending=false,donutMaskSeq=0;
 let manualRefreshPending=false,wasRefreshing=false,refreshDoneTimer=null;
@@ -546,13 +546,70 @@ function render(data){
  }
  setKpiValue($('#total'),formatCnTokens(data.tokens.total));
  $('#total').title=data.tokens.total!=null?`${format(data.tokens.total)} tokens`:'';
- const quotaStale=Object.entries(data.quotas||{}).some(([k,q])=>Boolean(q.error)||isStaleTs(q.updated_ts,k));
- const remaining=Object.values(data.quotas).flatMap(q=>q.meters).map(m=>m.remaining);
- const limited=Object.values(data.quotas).some(q=>q.meters.some(m=>m.limited));
- const lowest=remaining.length?Math.min(...remaining):null;
- setKpiValue($('#lowest'),lowest==null?'—':Math.round(lowest)+'%'+(quotaStale?'*':''));
- $('#lowest').title=quotaStale?'部分额度更新失败或已过期，显示上次数据':'';
- $('#lowest').style.color=quotaStale?'var(--amber)':limited?'var(--red)':lowest==null?'var(--muted)':lowest<20?'var(--red)':lowest<50?'var(--amber)':'var(--green)';
+
+ // P0-1: Detailed lowest-quota KPI with provider, window, reset/update time, and failure visibility
+ const qShortName={codex:'Codex',opencode:'Go',antigravity:'反重力'};
+ const qEntries=Object.entries(data.quotas||{});
+ const allMeters=[];
+ const failedProviders=[];
+ for(const [provKey,q]of qEntries){
+  const hasErr=Boolean(q?.error);
+  const isStale=isStaleTs(q?.updated_ts,provKey);
+  if(hasErr||isStale)failedProviders.push({provKey,hasErr,isStale,updated:q?.updated||'',error:q?.error||''});
+  for(const m of q?.meters||[]){
+   if(!Number.isFinite(m.remaining))continue;
+   allMeters.push({
+    provKey,
+    provLabel:qShortName[provKey]||provKey,
+    meter:m,
+    hasErr,
+    isStale,
+    updated:q?.updated||'',
+    updated_ts:q?.updated_ts
+   });
+  }
+ }
+ allMeters.sort((a,b)=>(Number(Boolean(b.meter.limited))-Number(Boolean(a.meter.limited)))||(a.meter.remaining-b.meter.remaining));
+ const worst=allMeters[0]||null;
+ lowestQuotaProvider=worst?.provKey||failedProviders[0]?.provKey||null;
+ const lowLblEl=$('#lowest-label'),lowValEl=$('#lowest'),lowSubEl=$('#lowest-sub');
+ if(worst){
+  const winName=shortQuotaLabel(worst.meter.label);
+  if(lowLblEl)set(lowLblEl,`${worst.provLabel} · ${winName}`);
+  const pctText=Math.round(worst.meter.remaining)+'%'+(worst.hasErr||worst.isStale?'*':'');
+  setKpiValue(lowValEl,pctText);
+  const otherFails=failedProviders.filter(f=>f.provKey!==worst.provKey);
+  let subText='';
+  if(worst.hasErr){
+   subText=worst.updated?`更新失败 · 上次 ${worst.updated.slice(0,5)}`:'更新失败 · 上次数据';
+  }else if(worst.isStale){
+   subText=worst.updated?`数据过期 · ${worst.updated.slice(0,5)}`:'数据可能已过期';
+  }else if(worst.meter.reset){
+   subText=worst.meter.reset;
+  }else if(worst.updated){
+   subText='更新于 '+worst.updated.slice(0,5);
+  }
+  if(otherFails.length&&!worst.hasErr){
+   subText=(subText?subText+' · ':'')+`${otherFails.length} 项异常`;
+  }
+  if(lowSubEl){set(lowSubEl,subText);lowSubEl.dataset.warn=String(worst.hasErr||worst.isStale||otherFails.length>0);}
+  const worstColor=(worst.hasErr||worst.isStale)?'var(--amber)':worst.meter.limited?'var(--red)':worst.meter.remaining<20?'var(--red)':worst.meter.remaining<50?'var(--amber)':'var(--green)';
+  lowValEl.style.color=worstColor;
+  const kpiBtn=lowValEl.closest('.kpi-btn');
+  if(kpiBtn)kpiBtn.title=`${worst.provLabel} · ${worst.meter.label} 剩余 ${Math.round(worst.meter.remaining)}%`+(subText?' · '+subText:'')+'（点击直达）';
+ }else if(failedProviders.length){
+  const f0=failedProviders[0];
+  if(lowLblEl)set(lowLblEl,(qShortName[f0.provKey]||'额度')+' · 读取异常');
+  setKpiValue(lowValEl,'失败');
+  lowValEl.style.color='var(--amber)';
+  if(lowSubEl){set(lowSubEl,f0.updated?`上次成功于 ${f0.updated.slice(0,5)}`:'点击查看详情或重试');lowSubEl.dataset.warn='true';}
+ }else{
+  if(lowLblEl)set(lowLblEl,'最低剩余额度');
+  setKpiValue(lowValEl,'—');
+  lowValEl.style.color='var(--muted)';
+  if(lowSubEl){set(lowSubEl,'等待读取…');lowSubEl.dataset.warn='false';}
+ }
+
  const dsBal=data.balance?.balances?.[0];
  const dsErr=Boolean(data.errors?.deepseek);
  const dsStale=isStaleTs(data.balance?.updated_ts,'deepseek');
@@ -574,11 +631,9 @@ function render(data){
  $('#online').style.color=!data.ssh.length?'var(--muted)':(online===data.ssh.length&&!hasWarnSsh)?'var(--green)':(online>0||hasWarnSsh)?'var(--amber)':'var(--red)';
  $('#online').title=hasWarnSsh?'部分服务器存在会话或登录异常':'';
  if(data.errors?.tokens)$('#total').style.color='var(--amber)';else $('#total').style.color='';
- const shTok=$('#shade-tokens'),shLow=$('#shade-lowest'),shDs=$('#shade-ds'),shSsh=$('#shade-ssh');
- if(shTok)set(shTok,formatCnTokens(data.tokens.total));
- if(shLow){set(shLow,$('#lowest').textContent);shLow.style.color=$('#lowest').style.color;}
- if(shDs){set(shDs,dsNode?dsNode.textContent:'—');shDs.style.color=dsNode?dsNode.style.color:'';}
- if(shSsh){set(shSsh,$('#online').textContent);shSsh.style.color=$('#online').style.color;}
+
+ // P1-1: Float shaded strip with 2 user-pinned high-contrast clickable chips
+ renderShadeStrip(data,{worst,failedProviders,dsBal,dsErr,dsStale,online,hasWarnSsh});
  if(isChanged('tokens',data.tokens))renderTokens(data.tokens);
  if(isChanged('heatmap',data.heatmap))renderHeatmap(data.heatmap);
  if(isChanged('quotas_bundle',{quotas:data.quotas,balance:data.balance,antigravity:data.antigravity,ag:data.tokens?.sources?.['反重力'],agNote:data.tokens?.model_note})){
@@ -1530,9 +1585,29 @@ function renderHeatmap(hm){
  }
 
  const layout=el('div','hm-layout'),weekdays=el('div','hm-weekdays'),grid=el('div','hm-grid');
+ grid.setAttribute('role','grid');grid.setAttribute('aria-label','近 6 个月每日 Token 用量热力图');
  const wdNames=['周一','','周三','','周五','','周日'];
  for(const name of wdNames)weekdays.append(el('span','',name));
  grid.addEventListener('mouseleave',hmTip.hide);
+
+ const readout=el('div','hm-readout');
+ readout.setAttribute('aria-live','polite');
+ const cellList=[];
+ const cellByPos=new Map();
+
+ const selectCell=(item,{moveFocus=false,showTip=false}={})=>{
+  if(!item)return;
+  selectedHmDay=item.iso;
+  for(const c of cellList){
+   const active=c.iso===item.iso;
+   c.btn.tabIndex=active?0:-1;
+   c.btn.classList.toggle('is-selected',active);
+   c.btn.setAttribute('aria-selected',String(active));
+  }
+  set(readout,`${item.dateText} · ${item.exactText}`);
+  if(moveFocus)item.btn.focus();
+  if(showTip)hmTip.show(item.btn,item.dateText,item.valText);
+ };
 
  for(let w=0;w<weeks;w++){
   for(let r=0;r<7;r++){
@@ -1547,18 +1622,129 @@ function renderHeatmap(hm){
    const tot=Number(entry.total||0),lv=levelFor(tot);
    const btn=el('button',`hm-cell lv-${lv}`+(iso===endDay?' is-today':''));btn.type='button';
    const [,moStr,dyStr]=iso.split('-');
-   const dateText=`${Number(moStr)}月${Number(dyStr)}日`;
+   const dateText=`${Number(moStr)} 月 ${Number(dyStr)} 日`;
    const valText=`${tot>0?formatCnTokens(tot):'0'} 个 Token`;
-   btn.setAttribute('aria-label',`${dateText} ${valText}`);
-   btn.addEventListener('mouseenter',()=>hmTip.show(btn,dateText,valText));
-   btn.addEventListener('focus',()=>hmTip.show(btn,dateText,valText));
-   btn.addEventListener('mouseleave',hmTip.hide);
+   const exactText=`${format(tot)} tokens`;
+   btn.setAttribute('aria-label',`${dateText} · ${exactText}`);
+   btn.tabIndex=-1;
+   const item={iso,w,r,btn,dateText,valText,exactText};
+   cellList.push(item);
+   cellByPos.set(`${w},${r}`,item);
+   btn.addEventListener('mouseenter',()=>{set(readout,`${dateText} · ${exactText}`);hmTip.show(btn,dateText,valText);});
+   btn.addEventListener('click',()=>selectCell(item,{moveFocus:true,showTip:true}));
+   btn.addEventListener('focus',()=>{selectCell(item,{moveFocus:false,showTip:true});});
+   btn.addEventListener('mouseleave',()=>{
+    hmTip.hide();
+    const cur=cellList.find(c=>c.iso===selectedHmDay);
+    if(cur)set(readout,`${cur.dateText} · ${cur.exactText}`);
+   });
    btn.addEventListener('blur',hmTip.hide);
+   btn.addEventListener('keydown',e=>{
+    let target=null;
+    if(e.key==='ArrowLeft')target=cellByPos.get(`${w-1},${r}`);
+    else if(e.key==='ArrowRight')target=cellByPos.get(`${w+1},${r}`);
+    else if(e.key==='ArrowUp')target=cellByPos.get(`${w},${r-1}`)||cellByPos.get(`${w-1},6`);
+    else if(e.key==='ArrowDown')target=cellByPos.get(`${w},${r+1}`)||cellByPos.get(`${w+1},0`);
+    else if(e.key==='Home')target=cellList[0];
+    else if(e.key==='End')target=cellList[cellList.length-1];
+    if(target){e.preventDefault();selectCell(target,{moveFocus:true,showTip:true});}
+   });
    grid.append(btn);
   }
  }
+ const initial=cellList.find(c=>c.iso===selectedHmDay)||cellList[cellList.length-1];
+ selectCell(initial,{moveFocus:false,showTip:false});
  layout.append(weekdays,grid);
- body.append(top,monthsRow,layout);
+ body.append(top,readout,monthsRow,layout);
+}
+
+function getShadePins(){
+ const valid=['tokens','lowest','deepseek','ssh'];
+ const raw=Array.isArray(prefs.shadePins)?prefs.shadePins:[];
+ const clean=[...new Set(raw.filter(k=>valid.includes(k)))];
+ if(clean.length===2)return clean;
+ return ['lowest','ssh'];
+}
+function jumpToKpi(kind){
+ if(windowMode==='float'&&floatShaded){
+  applyShadeUI(false);
+  call('set_shade',{shaded:false});
+ }
+ if(kind==='tokens'){showHistory();return;}
+ if(kind==='deepseek'&&state?.errors?.deepseek&&/(密钥|key|无效|无权|设置)/i.test(state.errors.deepseek)){
+  showCredentialsModal();return;
+ }
+ const secKey=kind==='ssh'?'ssh':'quotas';
+ if(!prefs.expanded?.[secKey]){
+  prefs.compact=false;prefs.expanded={...prefs.expanded,[secKey]:true};
+  applyPrefs();savePrefs({compact:false,expanded:prefs.expanded});
+ }
+ let target=sections[secKey]?.section;
+ if(kind==='deepseek'){
+  target=sections.quotas?.body?.querySelector('[data-provider="deepseek"]')||target;
+ }else if(kind==='quotas'||kind==='lowest'){
+  if(lowestQuotaProvider){
+   target=sections.quotas?.body?.querySelector(`[data-provider="${CSS.escape(lowestQuotaProvider)}"]`)||target;
+  }
+ }else if(kind==='ssh'){
+  const pick=(state?.ssh||[]).find(s=>!isServerOk(s))||(state?.ssh||[]).find(s=>s.occupancy?.status&&s.occupancy.status!=='idle')||(state?.ssh||[])[0];
+  if(pick){
+   prefs.serverExpanded={...prefs.serverExpanded,[pick.id]:true};
+   renderSSH(state.ssh);
+   target=serverContainer?.querySelector(`.server[data-id="${CSS.escape(pick.id)}"]`)||target;
+  }
+ }
+ target?.scrollIntoView({behavior:'smooth',block:'nearest'});
+ flashTarget(target);
+}
+function renderShadeStrip(data,{worst,failedProviders,dsBal,dsErr,dsStale,online,hasWarnSsh}){
+ const strip=$('#shade-strip');
+ if(!strip)return;
+ const pins=getShadePins();
+ const specs={
+  tokens:()=>{
+   const val=formatCnTokens(data.tokens?.total);
+   return {kind:'tokens',text:`今日 ${val}`,tone:data.errors?.tokens?'warn':'',title:`今日已记录 ${format(data.tokens?.total)} tokens（点击展开明细）`};
+  },
+  lowest:()=>{
+   if(worst){
+    const pct=Math.round(worst.meter.remaining);
+    const tone=(worst.hasErr||worst.isStale)?'warn':(worst.meter.limited||pct<20)?'danger':pct<50?'warn':'ok';
+    return {kind:'quotas',text:`${worst.provLabel} 余 ${pct}%`,tone,title:`${worst.provLabel} · ${worst.meter.label} 剩余 ${pct}%（点击展开详情）`};
+   }
+   if(failedProviders.length)return {kind:'quotas',text:'额度 异常',tone:'warn',title:'额度读取失败（点击展开详情）'};
+   return {kind:'quotas',text:'额度 —',tone:'',title:'等待额度数据'};
+  },
+  deepseek:()=>{
+   if(dsBal){
+    const sign=dsBal.currency==='CNY'?'¥':'$';
+    const tone=(dsErr||dsStale)?'warn':data.balance?.available===false?'danger':'ok';
+    return {kind:'deepseek',text:`DS ${sign}${fmtMoney(dsBal.total)}`,tone,title:'DeepSeek API 余额（点击展开详情）'};
+   }
+   return {kind:'deepseek',text:dsErr?'DS 异常':'DS —',tone:dsErr?'warn':'',title:'DeepSeek API 余额'};
+  },
+  ssh:()=>{
+   const servers=data.ssh||[];
+   if(!servers.length)return {kind:'ssh',text:'SSH 未配置',tone:'',title:'点击配置 SSH 服务器'};
+   const focus=servers.find(s=>!isServerOk(s))||servers.find(s=>s.occupancy?.status&&s.occupancy.status!=='idle')||servers[0];
+   const ok=isServerOk(focus),warn=isServerWarn(focus),occ=focus.occupancy||{};
+   const shortState=!ok?(warn?'异常':'离线'):(occ.short||'在线');
+   const tone=!ok?(warn?'warn':'danger'):(occ.status==='other'||occ.status==='busy'||occ.status==='unknown')?'warn':'ok';
+   const shortName=focus.name.length>7?focus.name.slice(0,7)+'…':focus.name;
+   return {kind:'ssh',text:`${shortName} ${shortState}`,tone,title:`${focus.name} · ${focus.state}${occ.label?' · '+occ.label:''}（点击展开详情）`};
+  }
+ };
+ strip.replaceChildren();
+ for(const key of pins){
+  const spec=specs[key]?.();
+  if(!spec)continue;
+  const chip=el('button','shade-chip',spec.text);
+  chip.type='button';
+  if(spec.tone)chip.dataset.tone=spec.tone;
+  chip.title=spec.title;
+  chip.onclick=e=>{e.stopPropagation();jumpToKpi(spec.kind);};
+  strip.append(chip);
+ }
 }
 
 function summarizeQuotas(data){
@@ -1998,28 +2184,43 @@ function renderSSH(servers){
    let row=[...serverContainer.children].find(n=>n.dataset.id===server.id);
    if(!row){
     row=el('div','server');row.dataset.id=server.id;
-    const head=el('button','server-head'),name=el('span','server-name'),occ=el('span','occ-pill'),status=el('span','server-state'),chev=svg('chevron'),details=el('div','server-details');
+    const head=el('button','server-head'),mainCol=el('div','server-head-main'),row1=el('div','server-row1'),row2=el('div','server-row2');
+    const name=el('span','server-name'),status=el('span','server-state'),occ=el('span','occ-pill'),taskLine=el('span','server-task-line'),chev=svg('chevron'),details=el('div','server-details');
     occ.append(el('span','occ-full',''),el('span','occ-short',''));occ.hidden=true;
     head.type='button';chev.classList.add('chevron');details.id='server-detail-'+encodeURIComponent(server.id);head.setAttribute('aria-controls',details.id);
-    head.append(name,occ,status,chev);const brief=el('div','server-brief');
+    row1.append(name,status);
+    row2.append(occ,taskLine);
+    mainCol.append(row1,row2);
+    head.append(mainCol,chev);
     head.onclick=()=>{prefs.serverExpanded??={};prefs.serverExpanded[server.id]=!(prefs.serverExpanded[server.id]!==false);renderSSH(state.ssh);savePrefs({serverExpanded:prefs.serverExpanded});};
-    row.append(head,brief,details);serverContainer.append(row);
+    row.append(head,details);serverContainer.append(row);
    }
    const open=prefs.serverExpanded?.[server.id]!==false,head=row.firstChild,details=row.lastChild,occData=server.occupancy||{};
    row.dataset.open=String(open);head.setAttribute('aria-expanded',String(open));head.setAttribute('aria-label',server.name);
    set(head.querySelector('.server-name'),server.name);
+   const status=head.querySelector('.server-state');
+   const ok=isServerOk(server),warn=isServerWarn(server);
+   const connLabel=server.state==='连接正常'?'在线':server.state;
+   set(status,connLabel);
+   status.dataset.health=server.health||(ok?'ok':warn?'warn':'danger');
    const occPill=head.querySelector('.occ-pill');
-   if(occData.label){
+   const taskLine=head.querySelector('.server-task-line');
+   if(ok&&occData.label){
     occPill.hidden=false;occPill.dataset.occ=occData.status||'';occPill.title=occData.detail||occData.label;
     set(occPill.querySelector('.occ-full'),occData.label);
     set(occPill.querySelector('.occ-short'),occData.short||occData.label);
+    if(occData.status==='idle'){
+     set(taskLine,[server.cpu,server.memory].filter(x=>x&&!x.endsWith('—')).join(' · ')||'当前无仿真任务');
+    }else if(occData.status==='unknown'){
+     set(taskLine,[server.cpu,server.memory].filter(x=>x&&!x.endsWith('—')).join(' · ')||'进程读取失败');
+    }else{
+     set(taskLine,occData.summary||[server.cpu,server.memory].filter(Boolean).join(' · '));
+    }
    }else{
     occPill.hidden=true;occPill.removeAttribute('data-occ');occPill.title='';
     set(occPill.querySelector('.occ-full'),'');set(occPill.querySelector('.occ-short'),'');
+    set(taskLine,ok?[server.cpu,server.memory].filter(Boolean).join(' · '):(server.available||'连接不可用，采集暂停'));
    }
-   const status=head.querySelector('.server-state');set(status,server.state);
-   status.dataset.health=server.health||(isServerOk(server)?'ok':isServerWarn(server)?'warn':'danger');
-   set(row.querySelector('.server-brief'),[occData.short,server.latency,server.cpu,server.memory].filter(Boolean).join(' · '));
    const encoded=JSON.stringify(server);
    if(row.dataset.rendered!==encoded){
     row.dataset.rendered=encoded;
@@ -2410,29 +2611,17 @@ async function showSettings(){
  for(const [st,label]of [['default','经典'],['aurora','玻璃拟态'],['bento','便当格']]){
   const button=el('button',currentStyle===st?'selected':'',label);button.type='button';button.dataset.styleBtn=st;
   button.onclick=async()=>{
-   const prevStyle=prefs.style||'default',prevTheme=prefs.theme||'dark',prevGlass=prefs.glass||'acrylic';
-   const patch={style:st};
-   if(st==='aurora'){
-    patch.theme='dark';
-    if(prevGlass==='solid')patch.glass='acrylic';
-   }else if(st==='bento'){
-    patch.theme='light';
-    patch.glass='solid';
-   }
-   Object.assign(prefs,patch);
+   const prevStyle=prefs.style||'default';
+   prefs.style=st;
    applyPrefs();
-   for(const b of styleSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.styleBtn===prefs.style);
-   for(const b of segment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.themeBtn===prefs.theme);
-   for(const b of glassSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.glassBtn===prefs.glass);
-   syncStyleGlide?.();syncThemeGlide?.();syncGlassGlide?.();
-   const saved=await savePrefs(patch);
+   for(const b of styleSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.styleBtn===st);
+   syncStyleGlide?.();
+   const saved=await savePrefs({style:st});
    if(saved===null){
-    prefs.style=prevStyle;prefs.theme=prevTheme;prefs.glass=prevGlass;
+    prefs.style=prevStyle;
     applyPrefs();
     for(const b of styleSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.styleBtn===prevStyle);
-    for(const b of segment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.themeBtn===prevTheme);
-    for(const b of glassSegment.querySelectorAll('button'))b.classList.toggle('selected',b.dataset.glassBtn===prevGlass);
-    syncStyleGlide?.();syncThemeGlide?.();syncGlassGlide?.();
+    syncStyleGlide?.();
    }
   };
   styleSegment.append(button);
@@ -2543,6 +2732,39 @@ async function showSettings(){
   return ok;
  }));
 
+ const pinRow=el('div','setting-row'),pinLabel=el('span','','悬浮条固定指标');
+ pinLabel.append(el('small','','折叠悬浮窗时保留 2 个关键指标，点击可直接展开'));
+ const pinGroup=el('div','pin-chooser');
+ const pinOpts=[['lowest','最低额度'],['ssh','SSH 状态'],['tokens','今日用量'],['deepseek','DeepSeek']];
+ const syncPinButtons=()=>{
+  const active=new Set(getShadePins());
+  for(const b of pinGroup.querySelectorAll('button')){
+   const on=active.has(b.dataset.pinKey);
+   b.classList.toggle('selected',on);
+   b.setAttribute('aria-pressed',String(on));
+  }
+ };
+ for(const [pk,plabel]of pinOpts){
+  const b=el('button','mini-btn',plabel);b.type='button';b.dataset.pinKey=pk;
+  b.onclick=async()=>{
+   const prev=getShadePins();
+   if(prev.includes(pk))return;
+   const next=[prev[1],pk];
+   prefs.shadePins=next;
+   syncPinButtons();
+   if(state)render(state);
+   const saved=await savePrefs({shadePins:next});
+   if(saved===null){
+    prefs.shadePins=prev;
+    syncPinButtons();
+    if(state)render(state);
+   }
+  };
+  pinGroup.append(b);
+ }
+ syncPinButtons();
+ pinRow.append(pinLabel,pinGroup);box.append(pinRow);
+
  const credRow=el('div','setting-row'),credLabel=el('span','','额度连接');
  credLabel.append(el('small','','管理 OpenCode Go / DeepSeek 加密 API 密钥'));
  const credBtn=el('button','pill','管理');credBtn.type='button';
@@ -2604,71 +2826,124 @@ async function showCleanup(){
    resultBox.append(el('p','error','扫描失败，请查看上方提示。'));
    const actions=el('div','cleanup-actions');
    const retryBtn=el('button','pill primary-pill','重新扫描');retryBtn.type='button';retryBtn.onclick=runScanPreview;
-   const closeBtn=el('button','pill','关闭');closeBtn.type='button';closeBtn.onclick=()=>$('#modal').close();
+   const closeBtn=el('button','pill','取消');closeBtn.type='button';closeBtn.onclick=()=>$('#modal').close();
    actions.append(retryBtn,closeBtn);
    resultBox.append(actions);
    return;
   }
-  resultBox.append(el('p','cleanup-summary',`可清理 ${plan.count} 个文件 · 共 ${formatMiB(plan.bytes)}`));
-  if(plan.categories){
-   const parts=Object.entries(plan.categories).map(([k,v])=>`${labels[k]||k} ${v.count} 个 (${formatMiB(v.bytes)})`);
-   if(parts.length)resultBox.append(el('p','note',parts.join(' · ')));
-  }
+  resultBox.append(el('p','cleanup-summary',`扫描完成：共 ${plan.count} 个文件 · ${formatMiB(plan.bytes)}`));
   if(plan.browser_skipped?.length)resultBox.append(el('p','note','浏览器运行中，已跳过：'+plan.browser_skipped.map(k=>labels[k]||k).join('、')));
   if(plan.errors)resultBox.append(el('p','error',`扫描期间有 ${plan.errors} 个目录/条目无法访问或为符号链接，已自动跳过。`));
   if(plan.incomplete)resultBox.append(el('p','error','目标文件数超出单次扫描上限，本次仅统计部分结果，清理后可再次扫描。'));
   if(plan.limited)resultBox.append(el('p','error','已达到单次展示/处理数量上限。'));
-  if(plan.items?.length){
-   const list=el('div','cleanup-list');
-   for(const item of plan.items){
-    const row=el('div','cleanup-item');
-    row.append(el('span','',item.name),el('span','',formatMiB(item.size)));
-    list.append(row);
+
+  // Group scanned files by category with expandable path previews
+  const catOrder=['user','system','chrome','edge'];
+  const itemsByCat=new Map();
+  for(const item of plan.items||[]){
+   const c=item.category||'user';
+   if(!itemsByCat.has(c))itemsByCat.set(c,[]);
+   itemsByCat.get(c).push(item);
+  }
+  const groupsBox=el('div','cleanup-groups');
+  let hasAnyGroup=false;
+  for(const cat of catOrder){
+   const stat=plan.categories?.[cat];
+   if(!stat&&!itemsByCat.has(cat))continue;
+   const cnt=stat?.count||0,bytes=stat?.bytes||0;
+   const det=el('details','cleanup-group');
+   const sum=el('summary','cleanup-group-head');
+   sum.append(el('span','cleanup-group-name',labels[cat]||cat),el('span','cleanup-group-meta',`${cnt} 个文件 · ${formatMiB(bytes)}`));
+   det.append(sum);
+   const list=el('div','cleanup-group-list');
+   const catItems=itemsByCat.get(cat)||[];
+   if(catItems.length){
+    for(const item of catItems){
+     const row=el('div','cleanup-item');
+     const pEl=el('span','',item.name);pEl.title=item.name;
+     row.append(pEl,el('span','',formatMiB(item.size)));
+     list.append(row);
+    }
+    if(cnt>catItems.length){
+     list.append(el('div','cleanup-item',`本组其余 ${cnt-catItems.length} 项未在此处展开…`));
+    }
+   }else{
+    list.append(el('div','cleanup-item',cnt>0?`本组共 ${cnt} 项（可点下方查看更多路径）`:'无可清理文件'));
    }
-   if(plan.omitted)list.append(el('div','cleanup-item',`其余 ${plan.omitted} 项已省略…`));
-   resultBox.append(list);
-  }else{
+   det.append(list);
+   groupsBox.append(det);
+   hasAnyGroup=true;
+  }
+  if(hasAnyGroup)resultBox.append(groupsBox);
+  if(plan.omitted>0){
+   let nextOffset=(plan.items||[]).length;
+   const moreBtn=el('button','text-button',`查看更多文件路径（还有 ${plan.omitted} 项）`);
+   moreBtn.type='button';
+   moreBtn.onclick=async()=>{
+    moreBtn.disabled=true;
+    const page=await call('cleanup_page',{token:plan.token,offset:nextOffset});
+    if(!page){
+     moreBtn.remove();
+     resultBox.append(el('p','error','扫描计划已过期，请点击“重新扫描”获取最新文件清单。'));
+     return;
+    }
+    const extraList=el('div','cleanup-list');
+    for(const item of page.items||[]){
+     const row=el('div','cleanup-item');
+     const pEl=el('span','',item.name);pEl.title=item.name;
+     row.append(pEl,el('span','',formatMiB(item.size)));
+     extraList.append(row);
+    }
+    moreBtn.before(extraList);
+    nextOffset+=(page.items||[]).length;
+    const left=Math.max(0,(page.total||0)-nextOffset);
+    if(left>0){moreBtn.disabled=false;set(moreBtn,`继续加载路径（还有 ${left} 项）`);}
+    else moreBtn.remove();
+   };
+   resultBox.append(moreBtn);
+  }
+  if(plan.count===0){
    resultBox.append(el('p','note','当前没有可清理的临时文件。'));
   }
+
   const actions=el('div','cleanup-actions');
   if(plan.count>0){
    const confirmBtn=makeHoldConfirmButton({
-    label:'确认永久清理',
-    holdingLabel:'继续按住清理…',
-    holdHint:'按住 0.8s 确认',
+    label:`永久删除 ${plan.count} 个文件 · ${formatMiB(plan.bytes)}`,
+    holdingLabel:'继续按住确认永久删除…',
+    holdHint:'按住 0.8s 确认删除',
     onConfirm:async()=>{
      set(resultBox,'正在后台执行清理…');
-     pollStatus(await call('cleanup_execute_start',{token:plan.token}));
+     const started=await call('cleanup_execute_start',{token:plan.token});
+     if(!started){
+      resultBox.replaceChildren(el('p','error','扫描计划已失效或无法启动清理，请重新扫描后再确认。'));
+      const retryBar=el('div','cleanup-actions');
+      const retryBtn=el('button','pill primary-pill','重新扫描');retryBtn.type='button';retryBtn.onclick=runScanPreview;
+      const cancelBtn=el('button','pill','取消');cancelBtn.type='button';cancelBtn.onclick=()=>$('#modal').close();
+      retryBar.append(retryBtn,cancelBtn);resultBox.append(retryBar);
+      return;
+     }
+     pollStatus(started);
     }
    });
    actions.append(confirmBtn);
   }
   const rescanBtn=el('button','pill','重新扫描');rescanBtn.type='button';rescanBtn.onclick=runScanPreview;
-  const closeBtn=el('button','pill','关闭');closeBtn.type='button';closeBtn.onclick=()=>$('#modal').close();
+  const closeBtn=el('button','pill','取消');closeBtn.type='button';closeBtn.onclick=()=>$('#modal').close();
   actions.append(rescanBtn,closeBtn);
   resultBox.append(actions);
  }
 
  function showConfirm(){
   const actions=el('div','cleanup-actions');
-  const scanBtn=el('button','pill primary-pill','扫描预览');scanBtn.type='button';
+  const scanBtn=el('button','pill primary-pill','扫描可清理文件');scanBtn.type='button';
   const cancelBtn=el('button','pill','取消');cancelBtn.type='button';
-  const startBtn=makeHoldConfirmButton({
-   label:'立即永久清理',
-   holdingLabel:'继续按住清理…',
-   holdHint:'按住 0.8s 确认',
-   onConfirm:async()=>{
-    scanBtn.disabled=true;
-    set(resultBox,'正在开始清理…');
-    pollStatus(await call('cleanup_start'));
-   }
-  });
   scanBtn.onclick=()=>{
-   scanBtn.disabled=startBtn.disabled=true;
+   scanBtn.disabled=true;
    runScanPreview();
   };
   cancelBtn.onclick=()=>$('#modal').close();
-  actions.append(scanBtn,startBtn,cancelBtn);
+  actions.append(scanBtn,cancelBtn);
   resultBox.replaceChildren(actions);
  }
 
@@ -2707,31 +2982,7 @@ $('#drag').addEventListener('dblclick',e=>{
  call('set_shade',{shaded:next});
 });
 for(const btn of document.querySelectorAll('.kpi-btn[data-kpi]')){
- btn.addEventListener('click',()=>{
-  const kind=btn.dataset.kpi;
-  if(kind==='tokens'){showHistory();return;}
-  if(kind==='deepseek'&&state?.errors?.deepseek&&/(密钥|key|无效|无权|设置)/i.test(state.errors.deepseek)){
-   showCredentialsModal();return;
-  }
-  const secKey=kind==='ssh'?'ssh':'quotas';
-  if(!prefs.expanded?.[secKey]){
-   prefs.compact=false;prefs.expanded={...prefs.expanded,[secKey]:true};
-   applyPrefs();savePrefs({compact:false,expanded:prefs.expanded});
-  }
-  let target=sections[secKey]?.section;
-  if(kind==='deepseek'){
-   target=sections.quotas?.body?.querySelector('[data-provider="deepseek"]')||target;
-  }else if(kind==='ssh'){
-   const bad=(state?.ssh||[]).find(s=>!isServerOk(s));
-   if(bad){
-    prefs.serverExpanded={...prefs.serverExpanded,[bad.id]:true};
-    renderSSH(state.ssh);
-    target=serverContainer?.querySelector(`.server[data-id="${CSS.escape(bad.id)}"]`)||target;
-   }
-  }
-  target?.scrollIntoView({behavior:'smooth',block:'nearest'});
-  flashTarget(target);
- });
+ btn.addEventListener('click',()=>jumpToKpi(btn.dataset.kpi));
 }
 $('#open-main').onclick=()=>{
  applyModeUI('main',false);
@@ -2991,5 +3242,7 @@ window.workbench={get ready(){return ready;},setMode(mode){applyModeUI(mode,true
   theme_distinct:light!==dark,style_distinct:auroraBg!==bentoBg&&!auroraOverflow&&!bentoOverflow,text_escaped:escaped,trend_checks:trendChecks,server_filter:filter,history_rows:historyRows,
   server_count:state?.ssh.length||0,tokens_loaded:state?.tokens.total!=null,
   font:Boolean(getComputedStyle(document.body).fontFamily),horizontal_overflow:document.documentElement.scrollWidth>innerWidth,
+  hm_roving_tab_stops:document.querySelectorAll('.hm-grid button.hm-cell[tabindex="0"]').length,
+  shade_chip_count:document.querySelectorAll('#shade-strip .shade-chip').length,
   liquid_filters:document.querySelectorAll('#lg-defs filter').length,theme:prefs.theme,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},errors:Object.keys(state?.errors||{})};
 }};

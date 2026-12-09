@@ -1156,6 +1156,43 @@ class ReviewFixesTests(unittest.TestCase):
                 prefs_path.write_text('{"style":"unknown"}', encoding='utf-8')
                 self.assertEqual(load_prefs()['style'], 'default')
 
+    def test_workloads_collection_failure_is_unknown_not_idle_and_shade_pins_decoupled_prefs(self):
+        from server_occupancy import classify_occupancy
+        import ssh_status_tray as tray
+
+        # When process list enumeration fails (workloads_ok=False), must NOT report 'idle'
+        failed_proc = classify_occupancy({'ok': True, 'cpu_percent': 3, 'workloads': [], 'workloads_ok': False})
+        self.assertEqual(failed_proc['status'], 'unknown')
+        self.assertEqual(failed_proc['label'], '占用未知')
+
+        # Valid empty workloads list with workloads_ok=True reports 'idle'
+        ok_idle = classify_occupancy({'ok': True, 'cpu_percent': 3, 'workloads': [], 'workloads_ok': True})
+        self.assertEqual(ok_idle['status'], 'idle')
+        self.assertEqual(ok_idle['label'], '空闲')
+
+        # Remote PowerShell metrics script emits workloads_ok and stays within cmd.exe limit
+        script = tray.build_metrics_script(720, 4)
+        self.assertIn('workloads_ok=$wOk', script)
+        self.assertLess(len(tray.encode_ps_command(script)), 7500)
+
+        # shadePins validation & decoupled style/theme/glass persistence
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            prefs_path = root / 'web-ui.json'
+            with patch('web_dashboard.PREFS', prefs_path), patch('web_dashboard.DATA', root):
+                bridge = Bridge(MagicMock())
+                bridge.action('prefs', {'theme': 'dark', 'glass': 'liquid'})
+                bridge.action('prefs', {'style': 'bento'})
+                loaded = load_prefs()
+                self.assertEqual((loaded['style'], loaded['theme'], loaded['glass']), ('bento', 'dark', 'liquid'))
+
+                bridge.action('prefs', {'shadePins': ['tokens', 'deepseek']})
+                self.assertEqual(load_prefs()['shadePins'], ['tokens', 'deepseek'])
+                for bad in (['tokens'], ['tokens', 'tokens'], ['tokens', 'bad'], 'lowest'):
+                    with self.subTest(bad=bad):
+                        with self.assertRaises(ValueError):
+                            bridge.action('prefs', {'shadePins': bad})
+
 
 if __name__ == '__main__':
     unittest.main()
